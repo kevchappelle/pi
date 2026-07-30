@@ -1432,9 +1432,32 @@ pi.sendUserMessage("And then summarize", { deliverAs: "followUp" });
   - `"steer"` - Queues the message for delivery after the current assistant turn finishes executing its tool calls
   - `"followUp"` - Waits for agent to finish all tools
 
-When not streaming, the message is sent immediately and triggers a new turn. When streaming without `deliverAs`, throws an error.
+When not streaming, the message is sent immediately and triggers a new turn. When streaming without `deliverAs`, submission errors are reported through Pi's extension error handling. This method remains fire-and-forget and returns `undefined`.
 
 See [send-user-message.ts](../examples/extensions/send-user-message.ts) for a complete example.
+
+### pi.submitUserMessage(content, options?)
+
+Submit the same user-message operation as `sendUserMessage()`, but return its per-call `Promise<void>` so the extension can observe completion or rejection.
+
+```typescript
+try {
+  await pi.submitUserMessage("Check the latest build");
+} catch (error) {
+  // The original submission error remains observable to the caller.
+  ctx.ui.notify(`Submission failed: ${error instanceof Error ? error.message : String(error)}`, "error");
+}
+```
+
+The `content` and `deliverAs` options are identical to `sendUserMessage()`.
+
+**Promise semantics:**
+- When idle, it resolves after the existing logical run settles, including Pi-owned retry, compaction continuation, and queued continuations.
+- When already streaming with `deliverAs`, it resolves as soon as the message is accepted into the selected queue. It does not wait for that queued message to run.
+- An `input` handler returning `{ action: "handled" }` is a successful submission and resolves without starting an agent run.
+- Submission failures reject with the original error. A failure can occur before or after message activation, so extensions that retry should use the matching `message_start` event as the positive activation signal.
+
+Pi also reports each rejection through its existing extension error handling. Ignoring the returned promise is safe and does not cause an unhandled rejection. `sendUserMessage()` remains the backward-compatible fire-and-forget API.
 
 ### pi.appendEntry(customType, data?)
 

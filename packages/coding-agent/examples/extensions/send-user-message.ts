@@ -1,9 +1,9 @@
 /**
  * Send User Message Example
  *
- * Demonstrates pi.sendUserMessage() for sending user messages from extensions.
- * Unlike pi.sendMessage() which sends custom messages, sendUserMessage() sends
- * actual user messages that appear in the conversation as if typed by the user.
+ * Demonstrates pi.sendUserMessage() and pi.submitUserMessage() for sending user
+ * messages from extensions. Unlike pi.sendMessage() which sends custom messages,
+ * both methods send actual user messages that appear as if typed by the user.
  *
  * Usage:
  *   /ask What is 2+2?     - Sends a user message (always triggers a turn)
@@ -23,14 +23,19 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 
-			// sendUserMessage always triggers a turn when not streaming
-			// If streaming, it will throw (no deliverAs specified)
+			// submitUserMessage triggers a turn when not streaming
+			// If streaming, it rejects (no deliverAs specified)
 			if (!ctx.isIdle()) {
 				ctx.ui.notify("Agent is busy. Use /steer or /followup instead.", "warning");
 				return;
 			}
 
-			pi.sendUserMessage(args);
+			try {
+				await pi.submitUserMessage(args);
+			} catch (error) {
+				// Pi also reports this through its normal extension error handling.
+				ctx.ui.notify(`Submission failed: ${error instanceof Error ? error.message : String(error)}`, "error");
+			}
 		},
 	});
 

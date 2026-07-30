@@ -151,6 +151,7 @@ describe("regression #2860: replaced session callbacks", () => {
 		let oldSessionFile: string | undefined;
 		let staleCtxThrows = false;
 		let stalePiThrows = false;
+		let staleSubmitThrows = false;
 		let replacementSessionFile: string | undefined;
 		let instanceId = 0;
 		const { runtime } = await createRuntimeForTest(
@@ -183,6 +184,11 @@ describe("regression #2860: replaced session callbacks", () => {
 								} catch {
 									stalePiThrows = true;
 								}
+								try {
+									oldPi?.submitUserMessage("stale async message");
+								} catch {
+									staleSubmitThrows = true;
+								}
 								await replacedCtx.sendUserMessage("Hello from the new session!");
 							},
 						});
@@ -201,6 +207,7 @@ describe("regression #2860: replaced session callbacks", () => {
 		expect(replacementSessionFile).not.toBe(oldSessionFile);
 		expect(staleCtxThrows).toBe(true);
 		expect(stalePiThrows).toBe(true);
+		expect(staleSubmitThrows).toBe(true);
 		expect(runtime.session.messages.map((message) => `${message.role}:${getText(message)}`)).toEqual([
 			"user:Hello from the new session!",
 			"assistant:hello reply",

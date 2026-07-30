@@ -8,10 +8,17 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthStorage } from "../src/core/auth-storage.ts";
-import { createExtensionRuntime, discoverAndLoadExtensions, loadExtensions } from "../src/core/extensions/loader.ts";
+import { createEventBus } from "../src/core/event-bus.ts";
+import {
+	createExtensionRuntime,
+	discoverAndLoadExtensions,
+	loadExtensionFromFactory,
+	loadExtensions,
+} from "../src/core/extensions/loader.ts";
 import { ExtensionRunner, emitProjectTrustEvent } from "../src/core/extensions/runner.ts";
 import type {
 	ExtensionActions,
+	ExtensionAPI,
 	ExtensionContextActions,
 	ExtensionUIContext,
 	ProviderConfig,
@@ -75,6 +82,7 @@ describe("ExtensionRunner", () => {
 	const extensionActions: ExtensionActions = {
 		sendMessage: () => {},
 		sendUserMessage: () => {},
+		submitUserMessage: async () => {},
 		appendEntry: () => {},
 		setSessionName: () => {},
 		getSessionName: () => undefined,
@@ -102,6 +110,38 @@ describe("ExtensionRunner", () => {
 		getSystemPrompt: () => "",
 		getScopedModels: () => [],
 	};
+
+	describe("user message actions", () => {
+		it("keeps sendUserMessage void and returns the bound submission promise", async () => {
+			const runtime = createExtensionRuntime();
+			let extensionApi: ExtensionAPI | undefined;
+			const extension = await loadExtensionFromFactory(
+				(pi) => {
+					extensionApi = pi;
+				},
+				tempDir,
+				createEventBus(),
+				runtime,
+			);
+			const runner = new ExtensionRunner([extension], runtime, tempDir, sessionManager, modelRegistry);
+			const submission = Promise.resolve();
+			const sendUserMessage = vi.fn();
+
+			runner.bindCore(
+				{
+					...extensionActions,
+					sendUserMessage,
+					submitUserMessage: () => submission,
+				},
+				extensionContextActions,
+			);
+
+			const pi = extensionApi!;
+			expect(pi.sendUserMessage("legacy")).toBeUndefined();
+			expect(sendUserMessage).toHaveBeenCalledWith("legacy", undefined);
+			expect(pi.submitUserMessage("observable")).toBe(submission);
+		});
+	});
 
 	describe("scopedModels", () => {
 		it("reflects the getScopedModels context action on ctx.scopedModels", async () => {

@@ -2354,6 +2354,21 @@ export class AgentSession {
 			return [...extensionCommands, ...templates, ...skills];
 		};
 
+		const submitUserMessage = (
+			content: string | (TextContent | ImageContent)[],
+			options?: { deliverAs?: "steer" | "followUp" },
+		): Promise<void> => {
+			const submission = this.sendUserMessage(content, options);
+			void submission.catch((err) => {
+				runner.emitError({
+					extensionPath: "<runtime>",
+					event: "send_user_message",
+					error: err instanceof Error ? err.message : String(err),
+				});
+			});
+			return submission;
+		};
+
 		runner.bindCore(
 			{
 				sendMessage: (message, options) => {
@@ -2366,14 +2381,9 @@ export class AgentSession {
 					});
 				},
 				sendUserMessage: (content, options) => {
-					this.sendUserMessage(content, options).catch((err) => {
-						runner.emitError({
-							extensionPath: "<runtime>",
-							event: "send_user_message",
-							error: err instanceof Error ? err.message : String(err),
-						});
-					});
+					void submitUserMessage(content, options);
 				},
+				submitUserMessage,
 				appendEntry: (customType, data) => {
 					const entryId = this.sessionManager.appendCustomEntry(customType, data);
 					const entry = this.sessionManager.getEntry(entryId);
